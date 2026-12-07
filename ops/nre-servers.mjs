@@ -33,7 +33,9 @@ export function enabledServers(config) {
 
 export function routeEvents(events, server) {
   return events.filter(e => {
-    if (Array.isArray(e.targetServerIds)) return e.targetServerIds.includes(server.id);
+    const targeted = Array.isArray(e.targetServerIds);
+    if (targeted && !e.targetServerIds.includes(server.id)) return false;
+    if (!e.game && !e.region) return targeted;
     return Boolean(e.game && e.region && server.games.includes(e.game) && server.regions.includes(e.region));
   });
 }
