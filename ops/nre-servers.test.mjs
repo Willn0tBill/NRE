@@ -43,7 +43,7 @@ test('disabled servers do not receive posts; invalid destinations fail validatio
 
 test('NRC Asia receives only selected games and regions', () => {
   assert.deepEqual(routeEvents(events, nrc).map(e => e.id),
-    ['kiomet-asia-1', 'netquel-asia-1', 'special-nre-event']);
+    ['kiomet-asia-1', 'netquel-asia-1']);
   assert.equal(routeEvents(events, nre).length, 4);
 });
 
@@ -84,9 +84,9 @@ test("routing: targeted disallowed region", () => {
   assert.deepEqual(routeEvents([event], nrc), []);
 });
 
-test("routing: targeted non-game", () => {
+test("routing: targeted event without classification is rejected", () => {
   const event = {"targetServerIds":["nrc-asia"]};
-  assert.deepEqual(routeEvents([event], nrc), [event]);
+  assert.deepEqual(routeEvents([event], nrc), []);
 });
 
 test("routing: different target", () => {
