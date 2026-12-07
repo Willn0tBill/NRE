@@ -122,7 +122,10 @@ async function ensureScheduledEvent(event, guildId, token) {
   const existing = await request(discordBase, endpoint, token);
   const found = existing.find((item) => String(item.description || '').includes(eventTag(event.id)) &&
     [1, 2].includes(item.status));
-  if (found) return found.id;
+  if (found) {
+    requireSnowflake(found.id, 'Existing scheduled event ID');
+    return found.id;
+  }
   const created = await request(discordBase, endpoint, token, {
     method: 'POST',
     body: {
@@ -135,7 +138,7 @@ async function ensureScheduledEvent(event, guildId, token) {
       entity_metadata: { location: event.location },
     },
   });
-  requireValid(created.id, 'Discord did not return the scheduled event ID');
+  requireSnowflake(created.id, 'Scheduled event ID');
   return created.id;
 }
 
@@ -159,7 +162,10 @@ async function ensureMessage(event, action, guildId, channelId, eventId, token) 
   const history = await request(discordBase, endpoint + '?limit=100', token);
   const tag = messageTag(event.id, action);
   const found = history.find((msg) => String(msg.content || '').includes(tag) && msg.author?.bot);
-  if (found) return found.id;
+  if (found) {
+    requireSnowflake(found.id, 'Existing message ID');
+    return found.id;
+  }
   const sent = await request(discordBase, endpoint, token, {
     method: 'POST',
     body: {
@@ -167,7 +173,7 @@ async function ensureMessage(event, action, guildId, channelId, eventId, token) 
       allowed_mentions: { parse: [] },
     },
   });
-  requireValid(sent.id, 'Discord did not return the message ID');
+  requireSnowflake(sent.id, 'Message ID');
   return sent.id;
 }
 
@@ -240,11 +246,17 @@ export async function main() {
       saved.reminders ||= {};
       if (action.type === 'create') {
         saved.discordEventId = await ensureScheduledEvent(event, server.guildId, botToken);
+        saved.discordEventUrl = eventLink(server.guildId, saved.discordEventId);
       } else {
-        requireValid(saved.discordEventId, 'Scheduled event is missing: ' + event.id);
+        requireSnowflake(saved.discordEventId, 'Scheduled event ID for ' + event.id);
+        saved.discordEventUrl = eventLink(server.guildId, saved.discordEventId);
         const label = action.type === 'announce' ? 'announce' : action.label;
-        await ensureMessage(event, label, server.guildId,
+        const messageId = await ensureMessage(event, label, server.guildId,
           server.announcementChannelId, saved.discordEventId, botToken);
+        saved.messageIds ||= {};
+        saved.messageIds[label] = messageId;
+        saved.messageUrls ||= {};
+        saved.messageUrls[label] = 'https://discord.com/channels/' + server.guildId + '/' + server.announcementChannelId + '/' + messageId;
         if (action.type === 'announce') saved.announced = true;
         else saved.reminders[label] = true;
       }
