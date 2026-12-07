@@ -181,6 +181,19 @@ function requireSnowflake(value, label) {
   requireValid(typeof value === 'string' && /^\d{15,22}$/.test(value), label + ' is missing or invalid');
 }
 
+export function recordMessageDelivery(saved, label, guildId, channelId, messageId) {
+  requireSnowflake(guildId, 'Guild ID');
+  requireSnowflake(channelId, 'Channel ID');
+  requireSnowflake(messageId, 'Message ID');
+  requireValid(['announce', '24h', '3h', '1h'].includes(label), 'Invalid delivery label');
+  saved.messageIds ||= {};
+  saved.messageIds[label] = messageId;
+  saved.messageUrls ||= {};
+  saved.messageUrls[label] = 'https://discord.com/channels/' + guildId + '/' + channelId + '/' + messageId;
+  if (label === 'announce') saved.announced = true;
+  else (saved.reminders ||= {})[label] = true;
+}
+
 export async function main() {
   const config = JSON.parse(readFileSync(join(dir, 'events.json'), 'utf8'));
   const recurring = JSON.parse(readFileSync(join(dir, 'event-program.json'), 'utf8'));
@@ -253,12 +266,7 @@ export async function main() {
         const label = action.type === 'announce' ? 'announce' : action.label;
         const messageId = await ensureMessage(event, label, server.guildId,
           server.announcementChannelId, saved.discordEventId, botToken);
-        saved.messageIds ||= {};
-        saved.messageIds[label] = messageId;
-        saved.messageUrls ||= {};
-        saved.messageUrls[label] = 'https://discord.com/channels/' + server.guildId + '/' + server.announcementChannelId + '/' + messageId;
-        if (action.type === 'announce') saved.announced = true;
-        else saved.reminders[label] = true;
+        recordMessageDelivery(saved, label, server.guildId, server.announcementChannelId, messageId);
       }
       await saveLedger(ledger, ghToken, repo);
       deliveries++;
