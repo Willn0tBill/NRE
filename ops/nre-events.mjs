@@ -157,11 +157,16 @@ export function messageText(event, action, guildId, eventId) {
     eventLink(guildId, eventId) + '\n-# ' + messageTag(event.id, action);
 }
 
-async function ensureMessage(event, action, guildId, channelId, eventId, token) {
+export function findOwnMessage(history, tag, botId) {
+  requireSnowflake(botId, 'Authenticated bot ID');
+  return history.find((msg) => msg.author?.id === botId && msg.author?.bot === true && String(msg.content || '').split('\n').includes('-# ' + tag));
+}
+
+async function ensureMessage(event, action, guildId, channelId, eventId, token, botId) {
   const endpoint = '/channels/' + channelId + '/messages';
   const history = await request(discordBase, endpoint + '?limit=100', token);
   const tag = messageTag(event.id, action);
-  const found = history.find((msg) => String(msg.content || '').includes(tag) && msg.author?.bot);
+  const found = findOwnMessage(history, tag, botId);
   if (found) {
     requireSnowflake(found.id, 'Existing message ID');
     return found.id;
@@ -245,6 +250,9 @@ export async function main() {
     return;
   }
 
+  const bot = await request(discordBase, '/users/@me', botToken);
+  requireSnowflake(bot.id, 'Authenticated bot ID');
+  requireValid(bot.bot === true, 'Discord identity is not a bot');
   const ledger = await readLedger(ghToken, repo);
   ledger.state.guilds ||= {};
   let deliveries = 0;
@@ -265,7 +273,7 @@ export async function main() {
         saved.discordEventUrl = eventLink(server.guildId, saved.discordEventId);
         const label = action.type === 'announce' ? 'announce' : action.label;
         const messageId = await ensureMessage(event, label, server.guildId,
-          server.announcementChannelId, saved.discordEventId, botToken);
+          server.announcementChannelId, saved.discordEventId, botToken, bot.id);
         recordMessageDelivery(saved, label, server.guildId, server.announcementChannelId, messageId);
       }
       await saveLedger(ledger, ghToken, repo);
