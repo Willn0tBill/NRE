@@ -113,3 +113,12 @@ test("routing: missing game", () => {
   const event = {"region":"asia","targetServerIds":["nrc-asia"]};
   assert.deepEqual(routeEvents([event], nrc), []);
 });
+
+test('routing: malformed explicit destinations fail closed', () => {
+  for (const targetServerIds of [null, 'nrc-asia', {}, 42, ['nrc-asia', null], ['nrc-asia', '']]) {
+    assert.deepEqual(routeEvents([{ game: 'kiomet', region: 'asia', targetServerIds }], nrc), []);
+  }
+});
+test('routing: empty explicit destinations deny delivery', () => {
+  assert.deepEqual(routeEvents([{ game: 'kiomet', region: 'asia', targetServerIds: [] }], nrc), []);
+});
