@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvedEvents, planActions, recordMessageDelivery } from './nre-events.mjs';
+import { approvedEvents, planActions, recordMessageDelivery, findOwnMessage } from './nre-events.mjs';
 
 const sample = {
   id: 'community-skirmish',
@@ -71,4 +71,25 @@ test('invalid delivery evidence never marks an announcement as delivered', () =>
   const saved = {};
   assert.throws(() => recordMessageDelivery(saved, 'announce', '123456789012345678', '234567890123456789', 'invalid'), /Message ID/);
   assert.deepEqual(saved, {});
+});
+
+test('announcement recovery accepts only the authenticated bot and exact reference', () => {
+  const botId = '123456789012345678';
+  const tag = 'NRE:test:announce';
+  const own = { author: { id: botId, bot: true }, content: 'Announcement\n-# ' + tag };
+  const unrelated = { ...own, author: { id: '234567890123456789', bot: true } };
+  const human = { ...own, author: { id: botId, bot: false } };
+  const overlap = { ...own, content: '-# ' + tag + '-extra' };
+  const partial = { ...own, content: 'prefix -# ' + tag };
+  assert.equal(findOwnMessage([unrelated, human, overlap, partial, own], tag, botId), own);
+  for (const message of [unrelated, human, overlap, partial]) {
+    assert.equal(findOwnMessage([message], tag, botId), undefined);
+  }
+  assert.equal(findOwnMessage([], tag, botId), undefined);
+});
+
+test('announcement recovery rejects invalid authenticated identities', () => {
+  for (const id of [undefined, null, '', 'invalid', 123]) {
+    assert.throws(() => findOwnMessage([], 'NRE:test:announce', id), /Authenticated bot ID/);
+  }
 });
