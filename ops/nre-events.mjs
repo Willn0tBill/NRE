@@ -124,8 +124,10 @@ export function findOwnScheduledEvent(existing, tag, botId) {
   requireValid(matches.length <= 1, 'Ambiguous scheduled events');
   const found = matches[0];
   if (found) {
-    requireValid(found.creator_id === botId &&
-      String(found.description || '').trimEnd().endsWith('\n\n' + tag),
+    const description = String(found.description || '').trimEnd();
+    const referenceCount = description.split('[NRE-EVENT:').length - 1;
+    requireValid(found.creator_id === botId && referenceCount === 1 &&
+      description.endsWith('\n\n' + tag),
       'Unverified scheduled event ownership');
     requireSnowflake(found.id, 'Existing scheduled event ID');
   }
