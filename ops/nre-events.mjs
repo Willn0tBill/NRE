@@ -120,7 +120,7 @@ function eventLink(guildId, eventId) {
 export function findOwnScheduledEvent(existing, tag, botId) {
   requireSnowflake(botId, 'Authenticated bot ID');
   const matches = existing.filter(item => [1, 2].includes(item.status) &&
-    String(item.description || '').includes(tag));
+    String(item.description || '').match(/\[NRE-EVENT:[a-z0-9-]+/g)?.includes(tag.slice(0, -1)));
   requireValid(matches.length <= 1, 'Ambiguous scheduled events');
   const found = matches[0];
   if (found) {
