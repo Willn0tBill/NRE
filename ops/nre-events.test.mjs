@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvedEvents, planActions } from './nre-events.mjs';
+import { approvedEvents, planActions, recordMessageDelivery, findOwnMessage } from './nre-events.mjs';
 
 const sample = {
   id: 'community-skirmish',
@@ -54,4 +54,42 @@ test('does not send all three reminders on a late check', () => {
   const state = { [sample.id]: { discordEventId: '123456789012345678', announced: true, reminders: {} } };
   const actions = planActions([sample], state, new Date('2026-11-28T18:50:00Z'));
   assert.equal(actions.filter((action) => action.type === 'remind').length, 0);
+});
+
+test('records announcement and reminder evidence without losing existing flags', () => {
+  const saved = { reminders: { '24h': true } };
+  const guild = '123456789012345678', channel = '234567890123456789';
+  recordMessageDelivery(saved, 'announce', guild, channel, '345678901234567890');
+  recordMessageDelivery(saved, '3h', guild, channel, '456789012345678901');
+  assert.equal(saved.announced, true);
+  assert.deepEqual(saved.reminders, { '24h': true, '3h': true });
+  assert.equal(saved.messageIds.announce, '345678901234567890');
+  assert.equal(saved.messageUrls['3h'], 'https://discord.com/channels/123456789012345678/234567890123456789/456789012345678901');
+});
+
+test('invalid delivery evidence never marks an announcement as delivered', () => {
+  const saved = {};
+  assert.throws(() => recordMessageDelivery(saved, 'announce', '123456789012345678', '234567890123456789', 'invalid'), /Message ID/);
+  assert.deepEqual(saved, {});
+});
+
+test('announcement recovery accepts only the authenticated bot and exact reference', () => {
+  const botId = '123456789012345678';
+  const tag = 'NRE:test:announce';
+  const own = { author: { id: botId, bot: true }, content: 'Announcement\n-# ' + tag };
+  const unrelated = { ...own, author: { id: '234567890123456789', bot: true } };
+  const human = { ...own, author: { id: botId, bot: false } };
+  const overlap = { ...own, content: '-# ' + tag + '-extra' };
+  const partial = { ...own, content: 'prefix -# ' + tag };
+  assert.equal(findOwnMessage([unrelated, human, overlap, partial, own], tag, botId), own);
+  for (const message of [unrelated, human, overlap, partial]) {
+    assert.equal(findOwnMessage([message], tag, botId), undefined);
+  }
+  assert.equal(findOwnMessage([], tag, botId), undefined);
+});
+
+test('announcement recovery rejects invalid authenticated identities', () => {
+  for (const id of [undefined, null, '', 'invalid', 123]) {
+    assert.throws(() => findOwnMessage([], 'NRE:test:announce', id), /Authenticated bot ID/);
+  }
 });

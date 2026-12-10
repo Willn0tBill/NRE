@@ -117,12 +117,31 @@ function eventLink(guildId, eventId) {
   return 'https://discord.com/events/' + guildId + '/' + eventId;
 }
 
-async function ensureScheduledEvent(event, guildId, token) {
+export function findOwnScheduledEvent(existing, tag, botId) {
+  requireSnowflake(botId, 'Authenticated bot ID');
+  const matches = existing.filter(item => [1, 2].includes(item.status) &&
+    String(item.description || '').match(/\[NRE-EVENT:[a-z0-9-]+/g)?.includes(tag.slice(0, -1)));
+  requireValid(matches.length <= 1, 'Ambiguous scheduled events');
+  const found = matches[0];
+  if (found) {
+    const description = String(found.description || '').trimEnd();
+    const referenceCount = description.split('[NRE-EVENT:').length - 1;
+    requireValid(found.creator_id === botId && referenceCount === 1 &&
+      description.endsWith('\n\n' + tag),
+      'Unverified scheduled event ownership');
+    requireSnowflake(found.id, 'Existing scheduled event ID');
+  }
+  return found;
+}
+
+async function ensureScheduledEvent(event, guildId, token, botId) {
   const endpoint = '/guilds/' + guildId + '/scheduled-events';
   const existing = await request(discordBase, endpoint, token);
-  const found = existing.find((item) => String(item.description || '').includes(eventTag(event.id)) &&
-    [1, 2].includes(item.status));
-  if (found) return found.id;
+  const found = findOwnScheduledEvent(existing, eventTag(event.id), botId);
+  if (found) {
+    requireSnowflake(found.id, 'Existing scheduled event ID');
+    return found.id;
+  }
   const created = await request(discordBase, endpoint, token, {
     method: 'POST',
     body: {
@@ -135,7 +154,7 @@ async function ensureScheduledEvent(event, guildId, token) {
       entity_metadata: { location: event.location },
     },
   });
-  requireValid(created.id, 'Discord did not return the scheduled event ID');
+  requireSnowflake(created.id, 'Scheduled event ID');
   return created.id;
 }
 
@@ -154,12 +173,20 @@ export function messageText(event, action, guildId, eventId) {
     eventLink(guildId, eventId) + '\n-# ' + messageTag(event.id, action);
 }
 
-async function ensureMessage(event, action, guildId, channelId, eventId, token) {
+export function findOwnMessage(history, tag, botId) {
+  requireSnowflake(botId, 'Authenticated bot ID');
+  return history.find((msg) => msg.author?.id === botId && msg.author?.bot === true && String(msg.content || '').split('\n').includes('-# ' + tag));
+}
+
+async function ensureMessage(event, action, guildId, channelId, eventId, token, botId) {
   const endpoint = '/channels/' + channelId + '/messages';
   const history = await request(discordBase, endpoint + '?limit=100', token);
   const tag = messageTag(event.id, action);
-  const found = history.find((msg) => String(msg.content || '').includes(tag) && msg.author?.bot);
-  if (found) return found.id;
+  const found = findOwnMessage(history, tag, botId);
+  if (found) {
+    requireSnowflake(found.id, 'Existing message ID');
+    return found.id;
+  }
   const sent = await request(discordBase, endpoint, token, {
     method: 'POST',
     body: {
@@ -167,12 +194,25 @@ async function ensureMessage(event, action, guildId, channelId, eventId, token) 
       allowed_mentions: { parse: [] },
     },
   });
-  requireValid(sent.id, 'Discord did not return the message ID');
+  requireSnowflake(sent.id, 'Message ID');
   return sent.id;
 }
 
 function requireSnowflake(value, label) {
   requireValid(typeof value === 'string' && /^\d{15,22}$/.test(value), label + ' is missing or invalid');
+}
+
+export function recordMessageDelivery(saved, label, guildId, channelId, messageId) {
+  requireSnowflake(guildId, 'Guild ID');
+  requireSnowflake(channelId, 'Channel ID');
+  requireSnowflake(messageId, 'Message ID');
+  requireValid(['announce', '24h', '3h', '1h'].includes(label), 'Invalid delivery label');
+  saved.messageIds ||= {};
+  saved.messageIds[label] = messageId;
+  saved.messageUrls ||= {};
+  saved.messageUrls[label] = 'https://discord.com/channels/' + guildId + '/' + channelId + '/' + messageId;
+  if (label === 'announce') saved.announced = true;
+  else (saved.reminders ||= {})[label] = true;
 }
 
 export async function main() {
@@ -226,6 +266,9 @@ export async function main() {
     return;
   }
 
+  const bot = await request(discordBase, '/users/@me', botToken);
+  requireSnowflake(bot.id, 'Authenticated bot ID');
+  requireValid(bot.bot === true, 'Discord identity is not a bot');
   const ledger = await readLedger(ghToken, repo);
   ledger.state.guilds ||= {};
   let deliveries = 0;
@@ -239,14 +282,15 @@ export async function main() {
       const saved = guildState.events[event.id] ||= { reminders: {} };
       saved.reminders ||= {};
       if (action.type === 'create') {
-        saved.discordEventId = await ensureScheduledEvent(event, server.guildId, botToken);
+        saved.discordEventId = await ensureScheduledEvent(event, server.guildId, botToken, bot.id);
+        saved.discordEventUrl = eventLink(server.guildId, saved.discordEventId);
       } else {
-        requireValid(saved.discordEventId, 'Scheduled event is missing: ' + event.id);
+        requireSnowflake(saved.discordEventId, 'Scheduled event ID for ' + event.id);
+        saved.discordEventUrl = eventLink(server.guildId, saved.discordEventId);
         const label = action.type === 'announce' ? 'announce' : action.label;
-        await ensureMessage(event, label, server.guildId,
-          server.announcementChannelId, saved.discordEventId, botToken);
-        if (action.type === 'announce') saved.announced = true;
-        else saved.reminders[label] = true;
+        const messageId = await ensureMessage(event, label, server.guildId,
+          server.announcementChannelId, saved.discordEventId, botToken, bot.id);
+        recordMessageDelivery(saved, label, server.guildId, server.announcementChannelId, messageId);
       }
       await saveLedger(ledger, ghToken, repo);
       deliveries++;

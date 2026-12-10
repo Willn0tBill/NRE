@@ -43,7 +43,7 @@ test('disabled servers do not receive posts; invalid destinations fail validatio
 
 test('NRC Asia receives only selected games and regions', () => {
   assert.deepEqual(routeEvents(events, nrc).map(e => e.id),
-    ['kiomet-asia-1', 'netquel-asia-1', 'special-nre-event']);
+    ['kiomet-asia-1', 'netquel-asia-1']);
   assert.equal(routeEvents(events, nre).length, 4);
 });
 
@@ -67,4 +67,58 @@ test('every event announcement invites the entire Empire, including integrations
   assert.match(reminder, /play for the Empire/);
   assert.doesNotMatch(announcement, /@everyone|@here/);
   assert.doesNotMatch(reminder, /@everyone|@here/);
+});
+
+test("routing: approved game and region", () => {
+  const event = {"game":"kiomet","region":"asia"};
+  assert.deepEqual(routeEvents([event], nrc), [event]);
+});
+
+test("routing: targeted disallowed game", () => {
+  const event = {"game":"openfront","region":"asia","targetServerIds":["nrc-asia"]};
+  assert.deepEqual(routeEvents([event], nrc), []);
+});
+
+test("routing: targeted disallowed region", () => {
+  const event = {"game":"kiomet","region":"europe","targetServerIds":["nrc-asia"]};
+  assert.deepEqual(routeEvents([event], nrc), []);
+});
+
+test("routing: targeted event without classification is rejected", () => {
+  const event = {"targetServerIds":["nrc-asia"]};
+  assert.deepEqual(routeEvents([event], nrc), []);
+});
+
+test("routing: different target", () => {
+  const event = {"game":"kiomet","region":"asia","targetServerIds":["nre-empire"]};
+  assert.deepEqual(routeEvents([event], nrc), []);
+});
+
+test("routing: missing region", () => {
+  const event = {"game":"kiomet","targetServerIds":["nrc-asia"]};
+  assert.deepEqual(routeEvents([event], nrc), []);
+});
+
+test("routing: untargeted non-game", () => {
+  const event = {};
+  assert.deepEqual(routeEvents([event], nrc), []);
+});
+
+test("routing: approved explicit target", () => {
+  const event = {"game":"kiomet","region":"asia","targetServerIds":["nrc-asia"]};
+  assert.deepEqual(routeEvents([event], nrc), [event]);
+});
+
+test("routing: missing game", () => {
+  const event = {"region":"asia","targetServerIds":["nrc-asia"]};
+  assert.deepEqual(routeEvents([event], nrc), []);
+});
+
+test('routing: malformed explicit destinations fail closed', () => {
+  for (const targetServerIds of [null, 'nrc-asia', {}, 42, ['nrc-asia', null], ['nrc-asia', '']]) {
+    assert.deepEqual(routeEvents([{ game: 'kiomet', region: 'asia', targetServerIds }], nrc), []);
+  }
+});
+test('routing: empty explicit destinations deny delivery', () => {
+  assert.deepEqual(routeEvents([{ game: 'kiomet', region: 'asia', targetServerIds: [] }], nrc), []);
 });
