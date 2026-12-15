@@ -175,7 +175,9 @@ export function messageText(event, action, guildId, eventId) {
 
 export function findOwnMessage(history, tag, botId) {
   requireSnowflake(botId, 'Authenticated bot ID');
-  return history.find((msg) => msg.author?.id === botId && msg.author?.bot === true && String(msg.content || '').split('\n').includes('-# ' + tag));
+  const matches = history.filter((msg) => msg.author?.id === botId && msg.author?.bot === true && String(msg.content || '').split('\n').includes('-# ' + tag));
+  requireValid(matches.length <= 1, 'Ambiguous announcement recovery');
+  return matches[0];
 }
 
 async function ensureMessage(event, action, guildId, channelId, eventId, token, botId) {
