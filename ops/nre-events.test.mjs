@@ -93,3 +93,12 @@ test('announcement recovery rejects invalid authenticated identities', () => {
     assert.throws(() => findOwnMessage([], 'NRE:test:announce', id), /Authenticated bot ID/);
   }
 });
+
+test('announcement recovery rejects multiple exact matches without choosing one', () => {
+  const botId = '123456789012345678';
+  const tag = 'NRE:test:announce';
+  const own = { id: '345678901234567890', author: { id: botId, bot: true }, content: '-# ' + tag };
+  const duplicate = { ...own, id: '456789012345678901' };
+  assert.throws(() => findOwnMessage([own, duplicate], tag, botId), /Ambiguous announcement recovery/);
+  assert.throws(() => findOwnMessage([duplicate, own], tag, botId), /Ambiguous announcement recovery/);
+});
