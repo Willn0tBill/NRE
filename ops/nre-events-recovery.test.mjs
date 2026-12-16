@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findOwnScheduledEvent } from './nre-events.mjs';
+import { findOwnScheduledEvent, findOwnMessage } from './nre-events.mjs';
 
 const bot = '123456789012345678';
 const tag = '[NRE-EVENT:kiomet-test]';
@@ -13,3 +13,12 @@ test('rejects duplicate candidates', () => assert.throws(() => findOwnScheduledE
 test('rejects repeated tags', () => assert.throws(() => findOwnScheduledEvent([{ ...event, description: tag + '\n\n' + tag }], tag, bot), /ownership/));
 test('ignores inactive event', () => assert.equal(findOwnScheduledEvent([{ ...event, status: 3 }], tag, bot), undefined));
 test('rejects invalid event ID', () => assert.throws(() => findOwnScheduledEvent([{ ...event, id: 'bad' }], tag, bot), /invalid/));
+
+const messageTag = '[NRE-EVENT:kiomet-test:announce]';
+const ownedMessage = { id: '423456789012345678', author: { id: bot, bot: true }, content: 'Game\n-# ' + messageTag };
+test('recovers exact owned announcement', () => assert.equal(findOwnMessage([ownedMessage], messageTag, bot), ownedMessage));
+test('ignores foreign announcement', () => assert.equal(findOwnMessage([{ ...ownedMessage, author: { id: '323456789012345678', bot: true } }], messageTag, bot), undefined));
+test('ignores non-bot author', () => assert.equal(findOwnMessage([{ ...ownedMessage, author: { id: bot, bot: false } }], messageTag, bot), undefined));
+test('ignores partial announcement marker', () => assert.equal(findOwnMessage([{ ...ownedMessage, content: ownedMessage.content + '-extra' }], messageTag, bot), undefined));
+test('rejects duplicate owned announcements', () => assert.throws(() => findOwnMessage([ownedMessage, ownedMessage], messageTag, bot), /Ambiguous/));
+test('rejects invalid authenticated bot ID', () => assert.throws(() => findOwnMessage([], messageTag, 'bad'), /invalid/));
