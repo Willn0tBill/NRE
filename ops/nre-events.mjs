@@ -182,9 +182,23 @@ export function findOwnMessage(history, tag, botId) {
 
 async function ensureMessage(event, action, guildId, channelId, eventId, token, botId) {
   const endpoint = '/channels/' + channelId + '/messages';
-  const history = await request(discordBase, endpoint + '?limit=100', token);
   const tag = messageTag(event.id, action);
-  const found = findOwnMessage(history, tag, botId);
+  let found;
+  let before;
+  // Fail closed if history cannot be exhausted within the request budget.
+  for (let page = 0; page < 10; page++) {
+    const history = await request(discordBase, endpoint + '?limit=100' + (before ? '&before=' + before : ''), token);
+    requireValid(Array.isArray(history) && history.length <= 100, 'Invalid message history');
+    const match = findOwnMessage(history, tag, botId);
+    requireValid(!(found && match), 'Ambiguous announcement recovery');
+    if (match) found = match;
+    if (history.length < 100) break;
+    const cursor = history[history.length - 1].id;
+    requireSnowflake(cursor, 'History cursor');
+    requireValid(!before || BigInt(cursor) < BigInt(before), 'Pagination stalled');
+    before = cursor;
+    requireValid(page < 9, 'Recovery history limit reached');
+  }
   if (found) {
     requireSnowflake(found.id, 'Existing message ID');
     return found.id;
