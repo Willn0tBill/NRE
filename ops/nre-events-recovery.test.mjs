@@ -22,3 +22,10 @@ test('ignores non-bot author', () => assert.equal(findOwnMessage([{ ...ownedMess
 test('ignores partial announcement marker', () => assert.equal(findOwnMessage([{ ...ownedMessage, content: ownedMessage.content + '-extra' }], messageTag, bot), undefined));
 test('rejects duplicate owned announcements', () => assert.throws(() => findOwnMessage([ownedMessage, ownedMessage], messageTag, bot), /Ambiguous/));
 test('rejects invalid authenticated bot ID', () => assert.throws(() => findOwnMessage([], messageTag, 'bad'), /invalid/));
+
+test('production announcement marker is recoverable', async () => {
+  const { messageText } = await import('./nre-events.mjs');
+  const content = messageText({ id: 'kiomet-test', name: 'Kiomet', description: 'Game', location: 'Kiomet', startAt: '2026-12-18T18:00:00Z' }, 'announce', '523456789012345678', '623456789012345678');
+  const marker = 'ref:NRE-EVENT/kiomet-test/announce';
+  assert.equal(findOwnMessage([{ ...ownedMessage, content }], marker, bot)?.id, ownedMessage.id);
+});
