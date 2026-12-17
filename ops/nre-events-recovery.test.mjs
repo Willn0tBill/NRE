@@ -42,3 +42,37 @@ test('production reminder markers remain distinct and recoverable', async () => 
     assert.equal(findOwnMessage(history, 'ref:NRE-EVENT/kiomet-test/' + label, bot)?.id, history[i].id);
   }
 });
+
+test('async recovery fails closed on full history budget, even with a match', async () => {
+  const { ensureMessage } = await import('./nre-events.mjs');
+  let reads = 0;
+  const transport = async (_base, _path, _token, options) => {
+    assert.notEqual(options?.method, 'POST');
+    const page = reads++;
+    return Array.from({ length: 100 }, (_, i) => ({
+      id: String(900000000000000000n - BigInt(page * 100 + i)),
+      author: { id: bot, bot: true },
+      content: page === 0 && i === 0 ? '-# ref:NRE-EVENT/kiomet-test/announce' : 'unrelated'
+    }));
+  };
+  await assert.rejects(ensureMessage({ id: 'kiomet-test' }, 'announce',
+    '523456789012345678', '723456789012345678', '623456789012345678', 'fake', bot, transport),
+    /Recovery history limit reached/);
+  assert.equal(reads, 10);
+});
+
+test('async recovery finds an owned announcement on a second page without posting', async () => {
+  const { ensureMessage } = await import('./nre-events.mjs');
+  let reads = 0;
+  const transport = async (_base, path, _token, options) => {
+    assert.notEqual(options?.method, 'POST');
+    if (reads++ === 0) return Array.from({ length: 100 }, (_, i) => ({
+      id: String(900000000000000000n - BigInt(i)), content: 'unrelated'
+    }));
+    assert.match(path, /before=899999999999999901$/);
+    return [{ ...ownedMessage, content: '-# ref:NRE-EVENT/kiomet-test/announce' }];
+  };
+  assert.equal(await ensureMessage({ id: 'kiomet-test' }, 'announce',
+    '523456789012345678', '723456789012345678', '623456789012345678', 'fake', bot, transport), ownedMessage.id);
+  assert.equal(reads, 2);
+});
