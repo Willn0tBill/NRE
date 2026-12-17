@@ -29,3 +29,16 @@ test('production announcement marker is recoverable', async () => {
   const marker = 'ref:NRE-EVENT/kiomet-test/announce';
   assert.equal(findOwnMessage([{ ...ownedMessage, content }], marker, bot)?.id, ownedMessage.id);
 });
+
+test('production reminder markers remain distinct and recoverable', async () => {
+  const { messageText } = await import('./nre-events.mjs');
+  const fixture = { id: 'kiomet-test', name: 'Kiomet', description: 'Game', location: 'Kiomet', startAt: '2026-12-18T18:00:00Z' };
+  const labels = ['announce', '24h', '3h', '1h'];
+  const history = labels.map((label, i) => ({
+    ...ownedMessage, id: String(423456789012345678n + BigInt(i)),
+    content: messageText(fixture, label, '523456789012345678', '623456789012345678')
+  }));
+  for (const [i, label] of labels.entries()) {
+    assert.equal(findOwnMessage(history, 'ref:NRE-EVENT/kiomet-test/' + label, bot)?.id, history[i].id);
+  }
+});
