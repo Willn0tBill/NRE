@@ -76,3 +76,37 @@ test('async recovery finds an owned announcement on a second page without postin
     '523456789012345678', '723456789012345678', '623456789012345678', 'fake', bot, transport), ownedMessage.id);
   assert.equal(reads, 2);
 });
+
+test('async recovery rejects duplicate matches across pages without posting', async () => {
+  const { ensureMessage } = await import('./nre-events.mjs');
+  let reads = 0;
+  const transport = async (_base, _path, _token, options) => {
+    assert.notEqual(options?.method, 'POST');
+    const page = reads++;
+    return Array.from({ length: page === 0 ? 100 : 1 }, (_, i) => ({
+      id: String(900000000000000000n - BigInt(page * 100 + i)),
+      author: { id: bot, bot: true },
+      content: i === 0 ? '-# ref:NRE-EVENT/kiomet-test/announce' : 'unrelated'
+    }));
+  };
+  await assert.rejects(ensureMessage({ id: 'kiomet-test' }, 'announce',
+    '523456789012345678', '723456789012345678', '623456789012345678', 'fake', bot, transport),
+    /Ambiguous announcement recovery/);
+  assert.equal(reads, 2);
+});
+
+test('async recovery rejects stalled cursor without posting', async () => {
+  const { ensureMessage } = await import('./nre-events.mjs');
+  let reads = 0;
+  const transport = async (_base, _path, _token, options) => {
+    assert.notEqual(options?.method, 'POST');
+    reads++;
+    return Array.from({ length: 100 }, (_, i) => ({
+      id: String(900000000000000000n - BigInt(i)), content: 'unrelated'
+    }));
+  };
+  await assert.rejects(ensureMessage({ id: 'kiomet-test' }, 'announce',
+    '523456789012345678', '723456789012345678', '623456789012345678', 'fake', bot, transport),
+    /Pagination stalled/);
+  assert.equal(reads, 2);
+});
