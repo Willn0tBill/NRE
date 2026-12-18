@@ -86,11 +86,24 @@ function stateBody(state) {
     JSON.stringify(state, null, 2) + '\n';
 }
 
-async function readLedger(token, repo) {
-  const issues = await request('https://api.github.com', '/repos/' + repo +
-    '/issues?state=all&per_page=100', token);
-  const issue = issues.find((item) => !item.pull_request && item.title === issueTitle &&
-    (item.body || '').includes(marker));
+export async function readLedger(token, repo, fetchPage = request) {
+  let issue = null;
+  const seen = new Set();
+  for (let page = 1; page <= 20; page++) {
+    const issues = await fetchPage('https://api.github.com', '/repos/' + repo +
+      '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + page, token);
+    requireValid(Array.isArray(issues) && issues.length <= 100, 'Invalid ledger issue page');
+    for (const item of issues) {
+      requireValid(Number.isSafeInteger(item.number) && !seen.has(item.number), 'Unstable ledger pagination');
+      seen.add(item.number);
+      if (!item.pull_request && item.title === issueTitle && (item.body || '').includes(marker)) {
+        requireValid(!issue, 'Ambiguous event ledgers');
+        issue = item;
+      }
+    }
+    if (issues.length < 100) break;
+    requireValid(page < 20, 'Incomplete ledger search');
+  }
   if (!issue) return { issue: null, state: {} };
   const jsonStart = issue.body.indexOf('\n\n{');
   requireValid(jsonStart !== -1, 'The NRE event ledger is malformed');
