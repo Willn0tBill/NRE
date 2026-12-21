@@ -112,16 +112,19 @@ export async function readLedger(token, repo, fetchPage = request) {
   return { issue, state };
 }
 
-async function saveLedger(ledger, token, repo) {
+export async function saveLedger(ledger, token, repo, persist = request) {
   const body = stateBody(ledger.state);
-  if (!ledger.issue) {
-    ledger.issue = await request('https://api.github.com', '/repos/' + repo + '/issues',
+  const previous = ledger.issue;
+  requireValid(!previous || (Number.isSafeInteger(previous.number) && previous.number > 0), 'Invalid ledger issue number');
+  const saved = previous
+    ? await persist('https://api.github.com', '/repos/' + repo + '/issues/' + previous.number,
+      token, { method: 'PATCH', body: { body, state: 'open' } })
+    : await persist('https://api.github.com', '/repos/' + repo + '/issues',
       token, { method: 'POST', body: { title: issueTitle, body } });
-  } else {
-    ledger.issue = await request('https://api.github.com', '/repos/' + repo +
-      '/issues/' + ledger.issue.number, token,
-    { method: 'PATCH', body: { body, state: 'open' } });
-  }
+  requireValid(saved && Number.isSafeInteger(saved.number) && saved.number > 0 &&
+    (!previous || saved.number === previous.number) && saved.body === body,
+    'Unverified ledger persistence');
+  ledger.issue = saved;
 }
 
 function eventTag(id) { return '[NRE-EVENT:' + id + ']'; }
