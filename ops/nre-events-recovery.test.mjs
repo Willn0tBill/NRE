@@ -110,3 +110,44 @@ test('async recovery rejects stalled cursor without posting', async () => {
     /Pagination stalled/);
   assert.equal(reads, 2);
 });
+
+test('ledger creation and update preserve verified state', async () => {
+  const { saveLedger, readLedger } = await import('./nre-events.mjs');
+  const ledger = { issue: null, state: { example: { announced: true } } };
+  let stored;
+  const persist = async (_base, path, _token, options) => {
+    assert.equal(options.method, stored ? 'PATCH' : 'POST');
+    assert.equal(path, '/repos/example/repo/issues' + (stored ? '/42' : ''));
+    stored = { ...stored, ...options.body, number: 42 };
+    return stored;
+  };
+  await saveLedger(ledger, 'fake', 'example/repo', persist);
+  ledger.state.example.announced = false;
+  await saveLedger(ledger, 'fake', 'example/repo', persist);
+  const recovered = await readLedger('fake', 'example/repo', async () => [stored]);
+  assert.deepEqual(recovered.state, ledger.state);
+  assert.equal(recovered.issue.number, 42);
+});
+
+test('ledger rejects malformed persistence responses without replacing issue', async () => {
+  const { saveLedger } = await import('./nre-events.mjs');
+  const previous = { number: 42 };
+  for (const response of [null, { number: 43 }, { number: 42, body: 'wrong' }]) {
+    const ledger = { issue: previous, state: {} };
+    await assert.rejects(saveLedger(ledger, 'fake', 'example/repo', async () => response), /Unverified ledger persistence/);
+    assert.equal(ledger.issue, previous);
+  }
+});
+
+test('ledger write failure can be retried without losing issue reference', async () => {
+  const { saveLedger } = await import('./nre-events.mjs');
+  const previous = { number: 42 };
+  const ledger = { issue: previous, state: {} };
+  await assert.rejects(saveLedger(ledger, 'fake', 'example/repo', async () => { throw new Error('network failure'); }), /network failure/);
+  assert.equal(ledger.issue, previous);
+  await saveLedger(ledger, 'fake', 'example/repo', async (_base, path, _token, options) => {
+    assert.equal(path, '/repos/example/repo/issues/42');
+    return { number: 42, body: options.body.body };
+  });
+  assert.equal(ledger.issue.number, 42);
+});
