@@ -16,6 +16,7 @@ on:
       - 'ops/nre-events.mjs'
       - 'ops/nre-events.test.mjs'
       - 'ops/nre-events-recovery.test.mjs'
+      - 'ops/nre-events-integration.test.mjs'
       - 'ops/events.json'
       - 'ops/event-program.json'
       - 'ops/nre-event-program.mjs'
@@ -29,6 +30,7 @@ on:
       - 'ops/nre-events.mjs'
       - 'ops/nre-events.test.mjs'
       - 'ops/nre-events-recovery.test.mjs'
+      - 'ops/nre-events-integration.test.mjs'
       - 'ops/events.json'
       - 'ops/event-program.json'
       - 'ops/nre-event-program.mjs'
@@ -54,7 +56,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test ops/nre-events.test.mjs ops/nre-event-program.test.mjs ops/nre-servers.test.mjs ops/nre-events-recovery.test.mjs
+      - run: node --test ops/nre-events.test.mjs ops/nre-event-program.test.mjs ops/nre-servers.test.mjs ops/nre-events-recovery.test.mjs ops/nre-events-integration.test.mjs
 
   deliver:
     if: github.event_name != 'pull_request'
