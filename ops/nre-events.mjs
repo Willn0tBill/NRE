@@ -196,7 +196,7 @@ export function findOwnMessage(history, tag, botId) {
   return matches[0];
 }
 
-export async function ensureMessage(event, action, guildId, channelId, eventId, token, botId, requestMessage = request) {
+export async function ensureMessage(event, action, guildId, channelId, eventId, token, botId, requestMessage = request, onRecovered = () => {}) {
   const endpoint = '/channels/' + channelId + '/messages';
   const tag = messageTag(event.id, action);
   let found;
@@ -217,6 +217,7 @@ export async function ensureMessage(event, action, guildId, channelId, eventId, 
   }
   if (found) {
     requireSnowflake(found.id, 'Existing message ID');
+    onRecovered();
     return found.id;
   }
   const sent = await requestMessage(discordBase, endpoint, token, {
@@ -311,6 +312,7 @@ export async function main() {
     const actions = planActions(targeted, guildState.events, now);
     for (const action of actions) {
       const event = action.event;
+      let recovered = false;
       const saved = guildState.events[event.id] ||= { reminders: {} };
       saved.reminders ||= {};
       if (action.type === 'create') {
@@ -321,10 +323,14 @@ export async function main() {
         saved.discordEventUrl = eventLink(server.guildId, saved.discordEventId);
         const label = action.type === 'announce' ? 'announce' : action.label;
         const messageId = await ensureMessage(event, label, server.guildId,
-          server.announcementChannelId, saved.discordEventId, botToken, bot.id);
+          server.announcementChannelId, saved.discordEventId, botToken, bot.id, request, () => { recovered = true; });
         recordMessageDelivery(saved, label, server.guildId, server.announcementChannelId, messageId);
       }
       await saveLedger(ledger, ghToken, repo);
+      if (action.type === 'announce' && recovered) {
+        actions.push(...planActions([event], guildState.events, new Date())
+          .filter(next => next.type === 'remind'));
+      }
       deliveries++;
       console.log(server.id + ': ' + action.type + ' ' + (action.label || '') + ' for ' + event.id);
     }
