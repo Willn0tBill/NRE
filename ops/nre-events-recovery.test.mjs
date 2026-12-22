@@ -151,3 +151,33 @@ test('ledger write failure can be retried without losing issue reference', async
   });
   assert.equal(ledger.issue.number, 42);
 });
+
+test('recovery callback fires exactly once for an owned announcement', async () => {
+  const { ensureMessage } = await import('./nre-events.mjs');
+  let recovered = 0;
+  const transport = async (_base, _path, _token, options) => {
+    assert.notEqual(options?.method, 'POST');
+    return [{ ...ownedMessage, content: '-# ref:NRE-EVENT/kiomet-test/announce' }];
+  };
+  assert.equal(await ensureMessage({ id: 'kiomet-test' }, 'announce',
+    '523456789012345678', '723456789012345678', '623456789012345678', 'fake', bot, transport,
+    () => { recovered++; }), ownedMessage.id);
+  assert.equal(recovered, 1);
+});
+
+test('new announcement does not signal recovery and suppresses mentions', async () => {
+  const { ensureMessage } = await import('./nre-events.mjs');
+  let recovered = 0;
+  let posts = 0;
+  const transport = async (_base, _path, _token, options) => {
+    if (options?.method !== 'POST') return [];
+    posts++;
+    assert.deepEqual(options.body.allowed_mentions, { parse: [] });
+    return { id: ownedMessage.id };
+  };
+  assert.equal(await ensureMessage({ id: 'kiomet-test', name: 'Kiomet', description: 'Game', location: 'Kiomet', startAt: '2026-12-18T18:00:00Z' }, 'announce',
+    '523456789012345678', '723456789012345678', '623456789012345678', 'fake', bot, transport,
+    () => { recovered++; }), ownedMessage.id);
+  assert.equal(posts, 1);
+  assert.equal(recovered, 0);
+});
