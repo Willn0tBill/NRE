@@ -248,11 +248,11 @@ export function recordMessageDelivery(saved, label, guildId, channelId, messageI
   else (saved.reminders ||= {})[label] = true;
 }
 
-export async function main(transport = request) {
+export async function main(transport = request, clock = () => new Date()) {
   const config = JSON.parse(readFileSync(join(dir, 'events.json'), 'utf8'));
   const recurring = JSON.parse(readFileSync(join(dir, 'event-program.json'), 'utf8'));
   const registry = JSON.parse(readFileSync(join(dir, 'server-targets.json'), 'utf8'));
-  const now = new Date();
+  const now = clock();
   const events = approvedEvents({ events: [...config.events, ...expandEventProgram(recurring, now)] });
   const servers = enabledServers(registry);
   const dryRun = process.env.DRY_RUN === 'true';
@@ -328,7 +328,7 @@ export async function main(transport = request) {
       }
       await saveLedger(ledger, ghToken, repo, transport);
       if (action.type === 'announce' && recovered) {
-        actions.push(...planActions([event], guildState.events, new Date())
+        actions.push(...planActions([event], guildState.events, clock())
           .filter(next => next.type === 'remind'));
       }
       deliveries++;
