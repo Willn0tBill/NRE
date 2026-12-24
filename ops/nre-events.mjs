@@ -205,6 +205,12 @@ export async function ensureMessage(event, action, guildId, channelId, eventId, 
   for (let page = 0; page < 10; page++) {
     const history = await requestMessage(discordBase, endpoint + '?limit=100' + (before ? '&before=' + before : ''), token);
     requireValid(Array.isArray(history) && history.length <= 100, 'Invalid message history');
+    let previous = before;
+    for (const message of history) {
+      requireSnowflake(message.id, 'History message ID');
+      requireValid(!previous || BigInt(message.id) < BigInt(previous), 'Pagination stalled or unordered');
+      previous = message.id;
+    }
     const match = findOwnMessage(history, tag, botId);
     requireValid(!(found && match), 'Ambiguous announcement recovery');
     if (match) found = match;
